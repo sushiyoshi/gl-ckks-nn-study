@@ -1,0 +1,2 @@
+ok,execution_mode,failure_category,dims,n_samples,selected_shape,block_size,sample_capacity,sample_packs,sample_packing_utilization,input_blocks,hidden_blocks,output_blocks,total_block_matmuls,activation_blocks,weight_privacy,server_only_s,total_s,total_minus_keygen_s,server_per_sample_s,relative_l2,linf,mae,allclose,encryption_input_s,plaintext_weight_encode_s,decryption_s,failure_reason
+True,dry_run,,"[512, 2048, 512]",8192,"[4, 2048, 2048]",2048,8192,1,1.0,1,1,1,2,1,plaintext_weight,0.0,0.0004050419956911355,0.0004050419956911355,,,,,,,,,

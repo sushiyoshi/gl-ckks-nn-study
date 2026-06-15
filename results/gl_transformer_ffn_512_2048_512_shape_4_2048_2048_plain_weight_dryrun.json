@@ -1,0 +1,153 @@
+{
+  "ok": true,
+  "dry_run": true,
+  "execution_mode": "dry_run",
+  "semantic_validation_passed": null,
+  "failure_category": null,
+  "task_type": "transformer_ffn_component_poly_relu",
+  "weight_privacy": "plaintext_weight",
+  "dims": [
+    512,
+    2048,
+    512
+  ],
+  "n_samples": 8192,
+  "shape": [
+    4,
+    2048,
+    2048
+  ],
+  "selected_shape": [
+    4,
+    2048,
+    2048
+  ],
+  "block_size": 2048,
+  "sample_capacity": 8192,
+  "schedule": {
+    "block_size": 2048,
+    "n_samples": 8192,
+    "shape": [
+      4,
+      2048,
+      2048
+    ],
+    "capacity_per_ciphertext": 8192,
+    "input_blocks": 1,
+    "hidden_blocks": 1,
+    "output_blocks": 1,
+    "linear1_block_matmuls": 1,
+    "linear2_block_matmuls": 1,
+    "total_linear_block_matmuls": 2,
+    "activation_blocks": 1,
+    "ciphertext_counts": {
+      "input": 1,
+      "W1": 1,
+      "hidden": 1,
+      "W2": 1,
+      "output": 1,
+      "total_live_logical": 5
+    }
+  },
+  "input_blocks": 1,
+  "hidden_blocks": 1,
+  "output_blocks": 1,
+  "total_block_matmuls": 2,
+  "activation_blocks": 1,
+  "block_matmul_count": 2,
+  "activation": "degree3_poly",
+  "polynomial_degree": 3,
+  "polynomial_radius": 3.0,
+  "peak_ciphertext_count_estimate": 5,
+  "sample_packs": 1,
+  "sample_capacity_per_pack": 8192,
+  "sample_packing_utilization": 1.0,
+  "feature_padding_utilization_input": 0.25,
+  "feature_padding_utilization_hidden": 1.0,
+  "feature_padding_utilization_output": 0.25,
+  "input_entry_utilization_bounded": 0.25,
+  "hidden_entry_utilization_bounded": 1.0,
+  "output_entry_utilization_bounded": 0.25,
+  "legacy_matrix_entry_utilization_input_single_tensor_basis": 0.25,
+  "level_log": [],
+  "timing_log": {
+    "dry_run_total_s": 0.0004050419956911355
+  },
+  "server_only_s": 0.0,
+  "total_s": 0.0004050419956911355,
+  "total_minus_keygen_s": 0.0004050419956911355,
+  "relative_l2": null,
+  "linf": null,
+  "mae": null,
+  "allclose": null,
+  "shape_selection": {
+    "shape": [
+      4,
+      2048,
+      2048
+    ],
+    "batch_count": 4,
+    "block_size": 2048,
+    "block_rows": 2048,
+    "block_cols": 2048,
+    "sample_capacity": 8192,
+    "schedule": {
+      "block_size": 2048,
+      "n_samples": 8192,
+      "shape": [
+        4,
+        2048,
+        2048
+      ],
+      "capacity_per_ciphertext": 8192,
+      "input_blocks": 1,
+      "hidden_blocks": 1,
+      "output_blocks": 1,
+      "linear1_block_matmuls": 1,
+      "linear2_block_matmuls": 1,
+      "total_linear_block_matmuls": 2,
+      "activation_blocks": 1,
+      "ciphertext_counts": {
+        "input": 1,
+        "W1": 1,
+        "hidden": 1,
+        "W2": 1,
+        "output": 1,
+        "total_live_logical": 5
+      }
+    },
+    "memory_estimate": {
+      "entries_per_tensor": 16777216,
+      "bytes_per_tensor_f64": 134217728,
+      "mib_per_tensor_f64": 128.0,
+      "peak_ciphertext_count_estimate": 5,
+      "logical_tensor_entries_estimate": 83886080,
+      "logical_tensor_mib_f64_estimate": 640.0
+    },
+    "utilization": {
+      "sample_packs": 1,
+      "sample_capacity_per_pack": 8192,
+      "sample_packing_utilization": 1.0,
+      "feature_padding_utilization_input": 0.25,
+      "feature_padding_utilization_hidden": 1.0,
+      "feature_padding_utilization_output": 0.25,
+      "input_entry_utilization_bounded": 0.25,
+      "hidden_entry_utilization_bounded": 1.0,
+      "output_entry_utilization_bounded": 0.25,
+      "legacy_matrix_entry_utilization_input_single_tensor_basis": 0.25
+    },
+    "total_block_matmuls": 2,
+    "activation_blocks": 1,
+    "estimated_single_matmul_cost_factor": 1024.0,
+    "cost_factor_source": "fallback",
+    "measured_probe": null,
+    "feature_padding_utilization_product": 0.0625,
+    "balanced_score": 32768.0,
+    "policy": "exact",
+    "single_pack_only": true,
+    "candidate_filter": "n_samples <= sample_capacity",
+    "measured_costs_path": "/Users/Eito_1/gl/results/gl_large_shape_probe.json",
+    "measured_costs_loaded": true,
+    "selection_reason": "explicit supported shape"
+  }
+}

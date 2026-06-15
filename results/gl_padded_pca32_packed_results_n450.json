@@ -13,14 +13,14 @@
   ],
   "physical_dim": 32,
   "slot_count": 262144,
-  "accuracy_relu_plain": 0.9555555555555556,
-  "accuracy_poly_plain": 0.9488888888888889,
-  "accuracy_gl_decrypted": 0.9488888888888889,
+  "accuracy_relu_plain": 0.9688888888888889,
+  "accuracy_poly_plain": 0.9555555555555556,
+  "accuracy_gl_decrypted": 0.9555555555555556,
   "argmax_agreement_poly_vs_gl": 1.0,
   "error_metrics": {
-    "logits_linf": 2.9251626898485483e-07,
-    "logits_mae": 4.1852712441816156e-08,
-    "logits_relative_l2": 1.5286723707269977e-08
+    "logits_linf": 2.3353505174128486e-07,
+    "logits_mae": 4.070984774261808e-08,
+    "logits_relative_l2": 1.5874175248583745e-08
   },
   "operation_counts": {
     "matrix_multiply": 2,
@@ -69,12 +69,12 @@
     }
   ],
   "timing_log": {
-    "encrypt_s": 0.4847142919898033,
-    "linear1_add_s": 3.187370415980695,
-    "activation_s": 3.9098216250131372,
-    "linear2_add_s": 1.0659115420130547,
-    "decrypt_s": 0.49624070900608785
+    "encrypt_s": 0.4797321250080131,
+    "linear1_add_s": 3.244415334018413,
+    "activation_s": 3.8521941250073723,
+    "linear2_add_s": 1.0397438330110162,
+    "decrypt_s": 0.486336416011909
   },
-  "runtime_total_s": 16.110371583985398,
-  "runtime_per_sample_amortized_s": 0.03580082574218977
+  "runtime_total_s": 16.045400500006508,
+  "runtime_per_sample_amortized_s": 0.035656445555570015
 }

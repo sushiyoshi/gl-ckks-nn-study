@@ -14,7 +14,14 @@ from src.gl_block_schedule import mlp_block_schedule
 from src.gl_generic_mlp import failure_payload, run_plain_weight_generic_mlp
 from src.gl_shape_selector import choose_supported_shape, estimate_memory_for_shape, mlp_utilization_stats, normalize_shape
 from src.logging_utils import RESULTS, elapsed, now_seconds, write_csv, write_json
-from src.polynomial import fit_relu_power_polynomial
+from src.polynomial import make_relu_power_polynomial, polynomial_degree
+
+MODEL_DEPENDENT_WARNING = (
+    "WARNING: ct-ct mode with model/data-dependent ReLU approximation. "
+    "The polynomial coefficients or radius may reveal statistics of z1 = XW1 + b1. "
+    "This may weaken model privacy claims. "
+    "Use uniform_ls_degree8 with fixed radius for the recommended ct-ct default."
+)
 
 
 def make_synthetic(n_in: int, n_hidden: int, n_out: int, n_samples: int, seed: int, scale: float):
@@ -29,6 +36,22 @@ def make_synthetic(n_in: int, n_hidden: int, n_out: int, n_samples: int, seed: i
 
 def parse_shape(text: str) -> tuple[int, int, int]:
     return normalize_shape(int(part.strip()) for part in text.split(",") if part.strip())
+
+
+def warn_if_ctct_model_dependent_fit(args: argparse.Namespace, relu_kind: str, radius_source: str) -> str:
+    if args.inference_mode != "ct-ct":
+        return "none"
+    reasons: list[str] = []
+    if "empirical_ls_" in relu_kind:
+        reasons.append("model_dependent_fit")
+    if radius_source == "empirical_quantile":
+        reasons.append("empirical_radius")
+    if not reasons:
+        return "none"
+    prefix = "ACKNOWLEDGED: " if args.allow_ctct_model_dependent_fit else ""
+    print(prefix + MODEL_DEPENDENT_WARNING, file=sys.stderr)
+    print("privacy_warning_reasons=" + ",".join(reasons), file=sys.stderr)
+    return "|".join(reasons)
 
 
 def flatten(meta: dict[str, Any]) -> dict[str, Any]:
@@ -71,6 +94,8 @@ def flatten(meta: dict[str, Any]) -> dict[str, Any]:
 def dry_run_payload(args: argparse.Namespace, shape: tuple[int, int, int], radius: float, total_s: float) -> dict[str, Any]:
     n_in, n_hidden, n_out = args.n_in, args.n_hidden, args.n_out
     block_size = shape[1]
+    radius_source = args.radius_source or ("empirical_quantile" if args.inference_mode == "pt-ct" else "fixed")
+    relu_kind = args.relu_poly_kind or (args.ptct_relu_kind if args.inference_mode == "pt-ct" else args.ctct_relu_kind)
     schedule = mlp_block_schedule(n_in, n_hidden, n_out, args.n_samples, block_size=block_size, shape=shape)
     memory = estimate_memory_for_shape(args.n_samples, n_in, n_hidden, n_out, shape=shape, block_size=block_size)
     return {
@@ -95,8 +120,15 @@ def dry_run_payload(args: argparse.Namespace, shape: tuple[int, int, int], radiu
         "activation_blocks": schedule["activation_blocks"],
         "block_matmul_count": schedule["total_linear_block_matmuls"],
         "activation": "degree3_poly",
-        "polynomial_degree": 3,
+        "inference_mode": args.inference_mode,
+        "radius_source": radius_source,
+        "polynomial_kind": relu_kind,
+        "polynomial_degree": args.relu_poly_degree,
         "polynomial_radius": radius,
+        "coefficients_public_auxiliary_parameters": True,
+        "privacy_default_note": "recommended ct-ct default"
+        if args.inference_mode == "ct-ct" and relu_kind == "uniform_ls_degree8" and radius_source == "fixed"
+        else None,
         "peak_ciphertext_count_estimate": memory["peak_ciphertext_count_estimate"],
         **mlp_utilization_stats(args.n_samples, n_in, n_hidden, n_out, shape, block_size),
         "level_log": [],
@@ -124,6 +156,54 @@ def main() -> None:
     parser.add_argument("--scale", type=float, default=0.5)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--shape-probe-results", default=str(RESULTS / "gl_large_shape_probe.json"))
+    parser.add_argument("--inference-mode", choices=["pt-ct", "ct-ct"], default="pt-ct")
+    parser.add_argument("--fixed-radius", type=float, default=3.0)
+    parser.add_argument("--radius-source", choices=["fixed", "empirical_quantile"])
+    parser.add_argument(
+        "--ptct-relu-kind",
+        choices=[
+            "empirical_ls_degree8",
+            "empirical_ls_degree6",
+            "empirical_ls_degree4",
+            "empirical_ls_degree2",
+            "uniform_ls_degree8",
+            "quadratic_closed_form",
+        ],
+        default="empirical_ls_degree8",
+    )
+    parser.add_argument(
+        "--ctct-relu-kind",
+        choices=[
+            "public_sparse_degree8",
+            "uniform_ls_degree8",
+            "uniform_ls_degree6",
+            "quadratic_closed_form",
+            "empirical_ls_degree8",
+            "empirical_ls_degree6",
+            "empirical_ls_degree4",
+            "empirical_ls_degree2",
+        ],
+        default="uniform_ls_degree8",
+    )
+    parser.add_argument("--allow-ctct-model-dependent-fit", action="store_true")
+    parser.add_argument(
+        "--relu-poly-kind",
+        choices=[
+            "current_degree3",
+            "quadratic_ls",
+            "quadratic_closed_form",
+            "trimmed_degree3",
+            "public_sparse_degree8",
+            "uniform_ls_degree8",
+            "uniform_ls_degree6",
+            "empirical_ls_degree8",
+            "empirical_ls_degree6",
+            "empirical_ls_degree4",
+            "empirical_ls_degree2",
+        ],
+    )
+    parser.add_argument("--relu-poly-degree", type=int, default=3)
+    parser.add_argument("--relu-poly-trim-tol", type=float, default=1e-10)
     args = parser.parse_args()
 
     t = now_seconds()
@@ -145,13 +225,22 @@ def main() -> None:
         shape = tuple(shape_selection["shape"])
         block_size = int(shape_selection["block_size"])
         if args.dry_run:
-            radius = 3.0
+            radius = float(args.fixed_radius)
             meta = dry_run_payload(args, shape, radius, elapsed(t))
         else:
             x, w1, b1, w2, b2 = make_synthetic(args.n_in, args.n_hidden, args.n_out, args.n_samples, args.seed, args.scale)
             z1 = x @ w1 + b1
-            radius = float(max(3.0, min(8.0, np.ceil(np.quantile(np.abs(z1), 0.995)))))
-            coeffs = fit_relu_power_polynomial(3, (-radius, radius)).astype(np.float64)
+            radius_source = args.radius_source or ("empirical_quantile" if args.inference_mode == "pt-ct" else "fixed")
+            radius = float(max(3.0, min(8.0, np.ceil(np.quantile(np.abs(z1), 0.995))))) if radius_source == "empirical_quantile" else float(args.fixed_radius)
+            relu_kind = args.relu_poly_kind or (args.ptct_relu_kind if args.inference_mode == "pt-ct" else args.ctct_relu_kind)
+            privacy_warning = warn_if_ctct_model_dependent_fit(args, relu_kind, radius_source)
+            coeffs = make_relu_power_polynomial(
+                relu_kind,
+                radius,
+                degree=args.relu_poly_degree,
+                trim_tol=args.relu_poly_trim_tol,
+                empirical_samples=z1,
+            ).astype(np.float64)
             meta = run_plain_weight_generic_mlp(
                 x,
                 w1,
@@ -166,12 +255,28 @@ def main() -> None:
                     "seed": args.seed,
                     "scale": args.scale,
                     "component": "Transformer FFN only; no attention, softmax, layernorm, or bootstrapping.",
+                    "inference_mode": args.inference_mode,
+                    "radius_source": radius_source,
+                    "relu_poly_kind": relu_kind,
+                    "relu_poly_trim_tol": args.relu_poly_trim_tol,
+                    "coefficients_public_auxiliary_parameters": True,
+                    "privacy_warning": privacy_warning,
+                    "recommended_model_private_default": args.inference_mode == "ct-ct" and relu_kind == "uniform_ls_degree8" and radius_source == "fixed",
                 },
                 max_block_matmuls=args.max_block_matmuls,
                 shape=shape,
                 block_size=block_size,
             )
             meta["execution_mode"] = "actual"
+            meta["activation"] = f"{relu_kind}_poly_relu"
+            meta["inference_mode"] = args.inference_mode
+            meta["radius_source"] = radius_source
+            meta["polynomial_kind"] = relu_kind
+            meta["polynomial_degree"] = polynomial_degree(coeffs, tol=args.relu_poly_trim_tol)
+            meta["coefficients_public_auxiliary_parameters"] = True
+            meta["privacy_warning"] = privacy_warning
+            if args.inference_mode == "ct-ct" and relu_kind == "uniform_ls_degree8" and radius_source == "fixed":
+                meta["privacy_default_note"] = "recommended ct-ct default"
         meta["shape_selection"] = shape_selection
         meta["selected_shape"] = list(shape)
         meta["sample_capacity"] = shape[0] * shape[2]
@@ -201,7 +306,9 @@ def main() -> None:
             shape_selection=shape_selection,
             total_block_matmuls=schedule["total_linear_block_matmuls"],
             activation="degree3_poly",
-            polynomial_degree=3,
+            inference_mode=args.inference_mode,
+            polynomial_kind=args.relu_poly_kind or (args.ptct_relu_kind if args.inference_mode == "pt-ct" else args.ctct_relu_kind),
+            polynomial_degree=args.relu_poly_degree,
             traceback=traceback.format_exc(limit=8),
             **utilization,
         )

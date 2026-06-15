@@ -33,16 +33,16 @@
   "used_batches": 256,
   "used_columns_last_batch": 32,
   "logical_mlp": {
-    "min_s": 0.0011286250010016374,
-    "median_s": 0.0013189994988351827,
-    "mean_s": 0.0013036356798693306,
-    "max_s": 0.0017055409989552572
+    "min_s": 0.001045417011482641,
+    "median_s": 0.0014074790087761357,
+    "mean_s": 0.001444921661168337,
+    "max_s": 0.0021497500129044056
   },
   "gl_layout_mlp": {
-    "min_s": 0.004323375000240048,
-    "median_s": 0.004757271501148352,
-    "mean_s": 0.004927585840196116,
-    "max_s": 0.005903833000047598
+    "min_s": 0.004141707991948351,
+    "median_s": 0.004673687493777834,
+    "mean_s": 0.004802240880089812,
+    "max_s": 0.006603666988667101
   },
   "encrypted_reference": {
     "ok": true,
@@ -192,10 +192,10 @@
     "no_keygen_per_sample_s": 0.0021266926778560347
   },
   "slowdown": {
-    "encrypted_server_only_over_plaintext_logical_median": 10887.954921655082,
-    "encrypted_no_keygen_over_plaintext_logical_median": 13208.395023942012,
-    "encrypted_server_only_over_plaintext_gl_layout_median": 3018.7907252164355,
-    "encrypted_no_keygen_over_plaintext_gl_layout_median": 3662.1551687329998
+    "encrypted_server_only_over_plaintext_logical_median": 10203.49646101707,
+    "encrypted_no_keygen_over_plaintext_logical_median": 12378.064829645813,
+    "encrypted_server_only_over_plaintext_gl_layout_median": 3072.778636595291,
+    "encrypted_no_keygen_over_plaintext_gl_layout_median": 3727.6489795671378
   },
   "metadata": {
     "evaluation_sampling": "x_test_64/y_test are deterministic resamples of the base sklearn digits test split for throughput measurement.",

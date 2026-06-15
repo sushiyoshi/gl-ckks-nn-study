@@ -55,8 +55,13 @@
   "activation_blocks": 4,
   "block_matmul_count": 8,
   "activation": "degree3_poly",
+  "inference_mode": "ct-ct",
+  "radius_source": "fixed",
+  "polynomial_kind": "public_sparse_degree8",
   "polynomial_degree": 3,
   "polynomial_radius": 3.0,
+  "coefficients_public_auxiliary_parameters": true,
+  "privacy_default_note": "recommended model-private default",
   "peak_ciphertext_count_estimate": 14,
   "sample_packs": 1,
   "sample_capacity_per_pack": 8192,
@@ -70,11 +75,11 @@
   "legacy_matrix_entry_utilization_input_single_tensor_basis": 1.0,
   "level_log": [],
   "timing_log": {
-    "dry_run_total_s": 0.00038012500590411946
+    "dry_run_total_s": 0.0004665000014938414
   },
   "server_only_s": 0.0,
-  "total_s": 0.00038012500590411946,
-  "total_minus_keygen_s": 0.00038012500590411946,
+  "total_s": 0.0004665000014938414,
+  "total_minus_keygen_s": 0.0004665000014938414,
   "relative_l2": null,
   "linf": null,
   "mae": null,
