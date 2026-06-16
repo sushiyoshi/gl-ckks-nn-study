@@ -74,4 +74,15 @@ def decrypt(ct: Ciphertext, sk: SecretKey) -> RingElement:
             raise ValueError("key_type '(s,s2)' requires three ciphertext parts")
         s2 = sk.s * sk.s
         return ct.parts[0] + ct.parts[1] * sk.s + ct.parts[2] * s2
+    if ct.key_type == "(s,s*,ss*)":
+        if len(ct.parts) != 4:
+            raise ValueError("key_type '(s,s*,ss*)' requires four ciphertext parts")
+        hmap = {"X": ("Y", -1), "Y": ("X", -1), "W": ("W", -1)}
+        s_star = sk.s.conjugate().substitute(hmap)
+        return (
+            ct.parts[0]
+            + ct.parts[1] * sk.s
+            + ct.parts[2] * s_star
+            + ct.parts[3] * (sk.s * s_star)
+        )
     raise ValueError(f"unsupported ciphertext key_type {ct.key_type!r}")

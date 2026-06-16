@@ -232,5 +232,6 @@ rns (limb int64, Barrett, CRT, prime gen)   params
 | **DEC-6** | **KS 分解**：(i) 鍵形意味論は P3 で変換後鍵の直接復号検証, (ii) gadget/digit KS は P7 | PLAN §1.6, DESIGN §8 |
 | **DEC-7** | EvalMod 単体は P5 で早期検証, **Approximator 注入 IF は P5 で確定**（P9 に後回ししない） | DESIGN §11, PLAN §3 |
 | **DEC-8** | functional hook：**抽象は前(P5), demo は後(P9)** | DESIGN §11, PLAN §3 |
+| **DEC-9** | **conjugate は P5 へ**：bare i↦−i は `Z[i][X]/⟨X^n−i⟩` の環自己同型でない（`φ(X^n−i)=X^n+i≠0`）→ 固定鍵で復号不能。EvalMod が要する準同型共役は反転対 `f̄(X^−1,Y^−1,W^−1)`（well-defined）で P5 定義・検証。P3 では繰り延べ。ct-ct(Th.9) は P3b | DESIGN §8, gl_native_ops |
 | **C1** | Th.9/Cor.5 の `d4` は `d3` 誤植。RN を正とし論文タイポへ戻さない | RN §10/§委譲規約 |
 | **C4** | Table 1 フル e2e は M2 で非現実的 → 仕様ターゲット化, e2e は縮小設定 | PLAN §7 R2, B3 |

@@ -289,10 +289,15 @@ def rotate(ct: Ciphertext, axis: str, delta: int, ks_small) -> Ciphertext:
     """axis 'X':X->X^{5^d} (rows), 'Y':cols, 'W':W->W^{gamma^d} (batch) (RN §3)."""
 
 def conjugate(ct: Ciphertext, ks_conj) -> Ciphertext:
-    """Homomorphic complex conjugation i -> -i (C2). Maps key s -> s_bar;
-    needs a conjugation key-switch key ks_conj. Required by EvalMod to extract
-    the imaginary part / pre-scale of the scaled-sine path (RN §5.3, DEC-7).
-    P3 verifies semantics via decrypt with the conjugated key (DEC-6 i)."""
+    """Homomorphic complex conjugation. Required by EvalMod to extract the
+    imaginary part / pre-scale of the scaled-sine path (RN §5.3, DEC-7).
+    ⚠ DEC-9 (P3 ruling): BARE i->-i is NOT a ring automorphism of Z[i][X]/<X^n-i>
+    (phi(X^n-i)=X^n+i!=0), so no fixed key decrypts it -- the speculative P3
+    coeff-level test was unsound. The well-defined conjugation pairs i->-i with an
+    inversion (f_bar(X^-1,Y^-1,W^-1), the involution *), which preserves the ideal
+    (X^-n+i=0). DEFINED + verified in P5 against EvalMod's requirement, NOT P3.
+    RingElement.conjugate stays a building block (used inside hermitian, where the
+    accompanying inversion compensates the sign)."""
 
 # --- key switching primitives ---
 def rlwe_prime(sprime: RingElement, sk, params, ring) -> list[Ciphertext]:

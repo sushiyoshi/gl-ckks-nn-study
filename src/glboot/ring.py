@@ -59,6 +59,12 @@ class RingElement:
             self.backend.mul(self.data, other.data, self.ring),
         )
 
+    def star(self, other: "RingElement") -> "RingElement":
+        """ct-pt matmul kernel a (*) b (Rp only); delegates to backend.star.
+        decode(a (*) b)[l] = A^(l) @ B^(l)H (Theorem 2, DEC-3; RN §2/§3)."""
+        self._check_compatible(other)
+        return RingElement(self.ring, self.backend, self.backend.star(self.data, other.data))
+
     def _check_compatible(self, other: "RingElement") -> None:
         if not isinstance(other, RingElement):
             raise TypeError(f"expected RingElement, got {type(other).__name__}")

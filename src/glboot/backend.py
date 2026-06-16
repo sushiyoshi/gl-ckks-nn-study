@@ -49,6 +49,14 @@ class CoeffBackend(Protocol):
         """Complex conjugation i -> -i on Z[i]."""
         ...
 
+    def star(self, x: Any, y: Any) -> Any:
+        """ct-pt matmul kernel (Rp only):
+        x (*) y = Tr_Z( x(X,Z,W) * y_bar(Y^-1, Z^-1, W^-1) ),  Tr_Z = n*[Z^0].
+        decode(x (*) y)[l] = A^(l) @ B^(l)H (Theorem 2/3, DEC-3, no 1/n; RN §2/§3).
+        The naive backend evaluates the 4-variable (X,Y,Z,W) trace directly; the
+        NTT backend (P8) uses Cor.2/3 C~=A~ B~^H instead -- same semantics."""
+        ...
+
     def centered_rep(self, x: Any) -> Any:
         """Centered representative (for ModRaise / ct split)."""
         ...
@@ -70,6 +78,7 @@ class _NotImplementedBackend:
     def mul(self, *a):           self._ni("mul")
     def automorphism(self, *a):  self._ni("automorphism")
     def conjugate(self, *a):     self._ni("conjugate")
+    def star(self, *a):          self._ni("star")
     def centered_rep(self, *a):  self._ni("centered_rep")
 
 
@@ -153,6 +162,53 @@ class NaiveZiBackend(_NotImplementedBackend):
             out[idx + (1,)] = self._center_int(-int(out[idx + (1,)]))
         return out
 
+    def star(self, x: Any, y: Any) -> np.ndarray:
+        """Rp-only ct-pt matmul kernel; see CoeffBackend.star. Implemented in P3
+        (docs/tasks/codex_prompt_P3.md). Reference: gen_vectors_p3.py."""
+        x = np.asarray(x, dtype=object)
+        y = np.asarray(y, dtype=object)
+        expected = (self.n, self.n, self.phi, 2)
+        if x.shape != expected or y.shape != expected:
+            raise ValueError(f"star is Rp-only and expects {expected}, got {x.shape} and {y.shape}")
+
+        # Vbar(Y,Z,W) = conj(y) with X->Y^-1, Y->Z^-1, W->W^-1.
+        vbar = self._zero((self.n, self.n, self.phi))
+        for ax in range(self.n):
+            for by in range(self.n):
+                for d in range(self.phi):
+                    c = self._coeff(y, (ax, by, d))
+                    if c == (0, 0):
+                        continue
+                    c = (c[0], -c[1])
+                    qy, ry = divmod(-ax, self.n)
+                    qz, rz = divmod(-by, self.n)
+                    f = self._zi_mul(self._zi_mul(c, self._zi_i_pow(qy)), self._zi_i_pow(qz))
+                    for wd, wc in self._pow_terms("W", -d):
+                        self._add_coeff(vbar, (ry, rz, wd), self._zi_mul(f, wc))
+
+        out = self._zero((self.n, self.n, self.phi))
+        for xu in range(self.n):
+            for zu in range(self.n):       # x's Y axis is read as Z.
+                for wu in range(self.phi):
+                    cu = self._coeff(x, (xu, zu, wu))
+                    if cu == (0, 0):
+                        continue
+                    for yv in range(self.n):
+                        for zv in range(self.n):
+                            for wv in range(self.phi):
+                                cv = self._coeff(vbar, (yv, zv, wv))
+                                if cv == (0, 0):
+                                    continue
+                                qz, rz = divmod(zu + zv, self.n)
+                                if rz != 0:
+                                    continue
+                                coef = self._zi_mul(cu, cv)
+                                coef = self._zi_mul(coef, self._zi_i_pow(qz))
+                                coef = self._zi_scale(coef, self.n)
+                                for wd, wc in self._pow_terms("W", wu + wv):
+                                    self._add_coeff(out, (xu, yv, wd), self._zi_mul(coef, wc))
+        return self.centered_rep(out)
+
     def centered_rep(self, x: Any) -> np.ndarray:
         arr = np.asarray(x, dtype=object)
         out = np.empty(arr.shape, dtype=object)
@@ -221,6 +277,10 @@ class NaiveZiBackend(_NotImplementedBackend):
         return (a[0] + b[0], a[1] + b[1])
 
     @staticmethod
+    def _zi_scale(a: tuple[int, int], k: int) -> tuple[int, int]:
+        return (a[0] * k, a[1] * k)
+
+    @staticmethod
     def _zi_i_pow(power: int) -> tuple[int, int]:
         r = power % 4
         return ((1, 0), (0, 1), (-1, 0), (0, -1))[r]
@@ -251,10 +311,13 @@ class NaiveZiBackend(_NotImplementedBackend):
                     expanded.append((prefix + (degree,), self._zi_mul(c0, factor)))
             terms = expanded
         for idx, c in terms:
-            cur = self._coeff(out, idx)
-            val = self._zi_add(cur, c)
-            out[idx + (0,)] = self._center_int(val[0])
-            out[idx + (1,)] = self._center_int(val[1])
+            self._add_coeff(out, idx, c)
+
+    def _add_coeff(self, out: np.ndarray, idx: tuple[int, ...], c: tuple[int, int]) -> None:
+        cur = self._coeff(out, idx)
+        val = self._zi_add(cur, c)
+        out[idx + (0,)] = self._center_int(val[0])
+        out[idx + (1,)] = self._center_int(val[1])
 
 
 class RnsSchoolbookBackend(_NotImplementedBackend):

@@ -251,7 +251,8 @@ GL 暗号文 `ct=(b,a)∈R_q^2` を Y 軸で `n` 個の独立暗号文 `ct_j=([Y
 | 列 rotation | `Y → Y^{5^δ}` | §2.2 p.9 |
 | バッチ rotation | `W → W^{γ^δ}` | §2.2 p.9 |
 | transpose | `(X,Y)→(Y,X)`, 鍵 `s(Y,W)` | §2.2 p.9 |
-| Hermitian transpose (R') | `(i,X,Y,W)→(−i,Y^−1,X^−1,W^−1)`, 鍵 `s̄(X^−1,Y^−1,W^−1)` | §2.2 p.9 |
+| Hermitian transpose (R') | `(i,X,Y,W)→(−i,Y^−1,X^−1,W^−1)`, 鍵 `s*` | §2.2 p.9 |
+| **`s*` 操作的定義（数値照合済）** | `s*` = s に Hermitian 自己同型を施した像 = `s.conjugate().substitute({X:(Y,-1),Y:(X,-1),W:(W,-1)})`。**論文表記 `s̄(X^−1,Y^−1,W^−1)` は X↔Y 入替込みの像の意で、素朴な `X→X^−1` 置換ではない**（字義形は数値的に誤り）。`s` は Y 不変なので `= s̄(Y^−1,W^−1)`。transpose / Hermitian / ct-ct(P3b) で同一の `s*` を使う | P3/P3b 検証 |
 | Hermitian transpose (R^aux) | `(i,X,W,V)→(−i,X^−1,V^−1,W^−1)` | §3.4 p.20 |
 | ct-pt involution `v̄(…)` | `v̄(Y^−1,Z^−1,W^−1)` | §2.2 p.8 |
 | ct-pt involution (R^aux) | `μ̄(X^−1,V^−1,U^−1)` | Cor.4 p.20 |
