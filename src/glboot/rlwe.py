@@ -1,0 +1,77 @@
+"""RLWE keygen / encrypt / decrypt over R'_q (P2 -- SKELETON, naive single q).
+
+RLWE relation (RN §3):  b + a*s = m + e  (mod q),  ct = (b, a).
+  secret s in R (Y-constant): an Rp RingElement supported only on Y^0,
+    coeffs ternary {-1,0,1}+{-1,0,1}i.
+  a uniform in R'_q ; e a small error (bounded coeffs).
+  b = m - a*s + e.
+
+decrypt picks the key form from ct.key_type:
+  's'       (2 parts): m+e = parts[0] + parts[1]*s
+  '(s,s2)'  (3 parts): m+e = parts[0] + parts[1]*s + parts[2]*s^2   (Hadamard tensor)
+
+split_Y / pack_Y / pack_V and sparse-secret encapsulation are DEFERRED (P4+).
+Codex implements the bodies; signatures + dataclasses are the fixed contract.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from .params import GLParams
+from .ring import Ring, RingElement
+
+
+@dataclass(frozen=True)
+class SecretKey:
+    s: RingElement                 # in R (Y-constant), embedded in Rp
+    sparse: RingElement | None = None   # s' for encapsulation (P4+); None in P2
+
+
+@dataclass(frozen=True)
+class Ciphertext:
+    parts: tuple[RingElement, ...]      # (b, a) for 's'; (c0,c1,c2) for '(s,s2)'
+    level: int
+    key_type: str                       # 's' | '(s,s2)'  (P2 subset)
+
+
+def keygen(par: GLParams, backend, rng) -> SecretKey:
+    """Sample ternary, Y-constant secret s (support only Y^0). sparse=None (P2)."""
+    coeffs = np.zeros((par.n, par.n, par.phi_p), dtype=complex)
+    real = rng.integers(-1, 2, size=(par.n, par.phi_p))
+    imag = rng.integers(-1, 2, size=(par.n, par.phi_p))
+    coeffs[:, 0, :] = real + 1j * imag
+    return SecretKey(s=RingElement.from_coeffs(coeffs, Ring.Rp, backend), sparse=None)
+
+
+def encrypt(m: RingElement, sk: SecretKey, par: GLParams, backend, rng,
+            *, err_bound: int = 1) -> Ciphertext:
+    """Fresh encryption: a uniform mod q, e bounded by err_bound, b = m - a*s + e.
+    Returns key_type='s', level = par.num_levels."""
+    q = int(backend.modulus)
+    shape = (par.n, par.n, par.phi_p)
+
+    a_real = rng.integers(-(q // 2), q // 2 + 1, size=shape)
+    a_imag = rng.integers(-(q // 2), q // 2 + 1, size=shape)
+    e_real = rng.integers(-err_bound, err_bound + 1, size=shape)
+    e_imag = rng.integers(-err_bound, err_bound + 1, size=shape)
+
+    a = RingElement.from_coeffs(a_real + 1j * a_imag, Ring.Rp, backend)
+    e = RingElement.from_coeffs(e_real + 1j * e_imag, Ring.Rp, backend)
+    b = m - (a * sk.s) + e
+    return Ciphertext(parts=(b, a), level=par.num_levels, key_type="s")
+
+
+def decrypt(ct: Ciphertext, sk: SecretKey) -> RingElement:
+    """Apply the key form indicated by ct.key_type and return m+e (a RingElement)."""
+    if ct.key_type == "s":
+        if len(ct.parts) != 2:
+            raise ValueError("key_type 's' requires two ciphertext parts")
+        return ct.parts[0] + ct.parts[1] * sk.s
+    if ct.key_type == "(s,s2)":
+        if len(ct.parts) != 3:
+            raise ValueError("key_type '(s,s2)' requires three ciphertext parts")
+        s2 = sk.s * sk.s
+        return ct.parts[0] + ct.parts[1] * sk.s + ct.parts[2] * s2
+    raise ValueError(f"unsupported ciphertext key_type {ct.key_type!r}")
