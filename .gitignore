@@ -22,3 +22,4 @@ __pycache__/
 !src/*.py
 !scripts/
 !scripts/*.py
+.glboot_venv/
