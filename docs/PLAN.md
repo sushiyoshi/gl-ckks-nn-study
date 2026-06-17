@@ -116,12 +116,13 @@ rns (limb int64, Barrett, CRT, prime gen)   params
 | **P3** | Naive | GL native ops（NTT なし）。**KS は意味論のみ = 変換後鍵で復号検証（DEC-6 i）**, gadget KS は P7 へ | `decrypt(ct_A ⊛ B) ≈ A B^H`（Th.1/2, **DEC-3 正規化**）。transpose/Hermitian/rotation が対応 slot 変換 |
 | **P4** | Naive | CtS/StC（**EvalMod なし**, transpose trick）, R^aux 行列演算(Th.4/5) | `decrypt(CtS(ct)) = U_X^{-1} M^{mr} U_W^{-1T}`。φ(p)≠n 分岐(pad/grouping)を toy-B で網羅 |
 | **P5** | Naive | EvalMod 単体 + **Approximator 注入 IF 確定（DEC-7/8）**, conjugation key | BSGS 多項式評価 = numpy cleartext 評価。`log2 ε^-1` 計測。mod_reduction が Approximator の 1 インスタンス |
-| **P6** | Naive | toy end-to-end bootstrap（標準 mod-reduction） | `bootstrap(ct)` が同一平文をより大モジュラスで復号。`log2 ε^-1` 計測 |
-| **P7** | RNS | `RnsSchoolbookBackend` 差し替え, **gadget/digit KS 本実装（DEC-6 ii）**, ModRaise/rescale の RNS 化 | **cross-backend：P1–P6 全テストが差し替え後も緑**。CRT 往復=id, `‖I‖∞ ≲ 1.81√h̃` |
+| **P6 (=M2a)** | Naive | **bootstrap 構造 checkpoint**（DEC-10）：`bootstrap.py` で ModRaise→CtS→EvalMod→StC を結線し、**各段境界の契約を decrypt-checkpoint で凍結**（scale 簿記 ModRaise後CtS=Δ²/StC、Rp↔Raux repack、V/Y 抽出、鍵再埋め込み）。genuine な full-precision refresh は **naive 単一 Q では不可**（DEC-10 のスケール圧迫）→ M2b へ | 各 step の中間が decrypt で期待値（ModRaise=`m+q0I`, CtS slots=coeffs, EvalMod が q0I 除去, StC 構造）。scale/range probe 数値を regression 固定（P7 entry criteria）|
+| **P7 (=M2b)** | RNS | **P7 冒頭に oracle checkpoint を置いてから** `RnsSchoolbookBackend` 差し替え, **gadget/digit KS 本実装（DEC-6 ii）**, ModRaise/rescale の RNS 化。**genuine e2e bootstrap はここで達成** | **cross-backend：P1–P6 全テストが差し替え後も緑**。CRT 往復=id, `‖I‖∞ ≲ 1.81√h̃`。**genuine bootstrap(ct) が同一平文を回復（M2b）** |
 | **P8** | NTT | `RnsNttBackend`（**DEC-1 (b)**：radix-2 i-twist + Rader/Bluestein） | 素数長 NTT = naive DFT 完全一致。Cor.3 `C̃=Ã B̃^H`。cross-backend で P1–P7 緑 |
 | **P9** | NTT | Algorithm 1 最適化（4→3 KS, lazy KS, ModRaise→QP, sparse-secret）+ **functional demo（SiLU/SwiGLU e2e 1 本）** | 機能不変（P6 テスト緑）かつ KS 回数/level/時間が減。f=SiLU/SwiGLU が depth/range 予算内で e2e 動作 |
 
-マイルストーン：**M1 = P3（naive で leveled GL が暗号文で動く）**、**M2 = P6（naive で reference bootstrap が回る = 数式的に正しい GL-bootstrap 完成）**、**M3 = P8（RNS+NTT backend で同一テスト緑）**、**M4 = P9（functional bootstrap の入口）**。
+マイルストーン：**M1 = P3（naive で leveled GL が暗号文で動く）**、**M2 = bootstrap（DEC-10 で分割）：M2a = P6（naive 構造 checkpoint）/ M2b = P7（RNS+real rescale/gadget KS で genuine e2e）**、**M3 = P8（RNS+NTT backend で同一テスト緑）**、**M4 = P9（functional bootstrap の入口）**。
+> **M2 再定義の根拠（DEC-10）**：naive 単一 Q では bootstrap の full-precision e2e が**本質的に通らない**（grid 探索 q0∈{64..16384},Δ∈{2..256},K∈{2..64} で範囲内 197 件中 recover_err<0.25 が **0 件**）。genuine bootstrap は rescale（P7, RNS 多 limb）が CtS/StC のスケール膨張を吸収して初めて成立。
 
 > 設計含意：**M2 までは RNS も NTT も登場しない**。B1/B3 は P0–P1 で確定（backend 非依存）、B2（Z[i] 分裂）は P8 で具体化。
 
@@ -233,5 +234,6 @@ rns (limb int64, Barrett, CRT, prime gen)   params
 | **DEC-7** | EvalMod 単体は P5 で早期検証, **Approximator 注入 IF は P5 で確定**（P9 に後回ししない） | DESIGN §11, PLAN §3 |
 | **DEC-8** | functional hook：**抽象は前(P5), demo は後(P9)** | DESIGN §11, PLAN §3 |
 | **DEC-9** | **conjugate は P5 へ**：bare i↦−i は `Z[i][X]/⟨X^n−i⟩` の環自己同型でない（`φ(X^n−i)=X^n+i≠0`）→ 固定鍵で復号不能。EvalMod が要する準同型共役は反転対 `f̄(X^−1,Y^−1,W^−1)`（well-defined）で P5 定義・検証。P3 では繰り延べ。ct-ct(Th.9) は P3b | DESIGN §8, gl_native_ops |
+| **DEC-10** | **M2 分割：M2a(P6 naive 構造 checkpoint) / M2b(P7 genuine e2e)**。naive 単一 Q では full-precision bootstrap が**本質的に不可**（真因＝`q0*I 範囲 + DFT 丸め + 単一 Q で rescale limb を落とせない`の合成。「Δ³ 簿記ミス」単独ではない。grid 探索で成功 0 件）。Plan A（naive full e2e）却下。**P6 は各段契約を decrypt-checkpoint で凍結**し、**P7 冒頭に RNS 前 oracle checkpoint（scale/repack/抽出/鍵）を置いて** DEC-2 混線を防ぐ。Codex adversarial review で確認 | PLAN §3, bootstrap.py |
 | **C1** | Th.9/Cor.5 の `d4` は `d3` 誤植。RN を正とし論文タイポへ戻さない | RN §10/§委譲規約 |
 | **C4** | Table 1 フル e2e は M2 で非現実的 → 仕様ターゲット化, e2e は縮小設定 | PLAN §7 R2, B3 |
