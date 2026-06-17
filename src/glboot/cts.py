@@ -11,6 +11,8 @@ the IDEAL stand-in rlwe.switch_ideal (DEC-6 i); gadget KS = P7. The W-axis
 """
 from __future__ import annotations
 
+import numpy as np
+
 from .params import GLParams
 from .ring import Ring, RingElement
 from .rlwe import Ciphertext, SecretKey, switch_ideal
@@ -63,6 +65,36 @@ def cts_w_axis(ct_cts_x, uW: RingElement, sk, par: GLParams, backend, rng):
     return switch_ideal(ct_back_h, sk_star, sk, par, backend, rng)
 
 
-def coeff_to_slot(ct: Ciphertext, encs, sk, par: GLParams, backend, rng):
-    """Full CtS = cts_w_axis . cts_x_axis . split_Y -- DEFERRED to P4c."""
-    raise NotImplementedError("cts.coeff_to_slot is assembled in P4c")
+def coeff_to_slot(ct_ext_y: Ciphertext, uX: RingElement, uW: RingElement, sk,
+                  par: GLParams, backend, rng) -> Ciphertext:
+    """Full CtS (P4c-2) = cts_w_axis . (Y->V repack, pad) . cts_x_axis.
+    Input ct_ext_y is the Y-packed Rp ciphertext (= sum_j m_j^mr * Y^j, key 's',
+    sk over Rp). Steps:
+      1. ct_x = cts_x_axis(ct_ext_y, uX, sk)         -> R', Y^j = U_X^{-1} M^{mr(j)}.
+      2. repack R'->R^aux: V^j <- Y^j coeff slice; pad V^n..V^{phi-1}=0 if phi>n
+         (phi<n grouping is P4c-3, no current param). Derive the R^aux secret by
+         re-embedding s(X,W) at V^0.
+      3. ct_w = cts_w_axis(ct_v, uW, sk_raux)         -> R^aux, V^j = the above @ U_W^{-1T}.
+    Each V^j (X,W)-slice decodes (at Delta^3, no intermediate rescale) to
+    U_X^{-1} M^{mr(j)} U_W^{-1T} (full CtS, RN §5.2). Returns the R^aux ciphertext."""
+    if par.phi_p < par.n:
+        raise NotImplementedError("coeff_to_slot phi(p)<n grouping is deferred to P4c-3")
+
+    ct_x = cts_x_axis(ct_ext_y, uX, sk, par, backend, rng)
+
+    n, phi = par.n, par.phi_p
+    raux_parts = []
+    for part in ct_x.parts:
+        rp = part.to_coeffs()
+        aux = np.zeros((n, phi, phi), dtype=complex)
+        aux[:, :, :n] = np.transpose(rp[:, :n, :], (0, 2, 1))
+        raux_parts.append(RingElement.from_coeffs(aux, Ring.Raux, backend))
+
+    ct_v = Ciphertext(parts=tuple(raux_parts), level=ct_x.level, key_type=ct_x.key_type)
+
+    sxw = sk.s.to_coeffs()[:, 0, :]
+    sk_aux_coeffs = np.zeros((n, phi, phi), dtype=complex)
+    sk_aux_coeffs[:, :, 0] = sxw
+    sk_raux = SecretKey(s=RingElement.from_coeffs(sk_aux_coeffs, Ring.Raux, backend), sparse=None)
+
+    return cts_w_axis(ct_v, uW, sk_raux, par, backend, rng)
