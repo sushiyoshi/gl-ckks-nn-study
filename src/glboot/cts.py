@@ -12,7 +12,7 @@ the IDEAL stand-in rlwe.switch_ideal (DEC-6 i); gadget KS = P7. The W-axis
 from __future__ import annotations
 
 from .params import GLParams
-from .ring import RingElement
+from .ring import Ring, RingElement
 from .rlwe import Ciphertext, SecretKey, switch_ideal
 from .gl_native_ops import hermitian
 
@@ -44,8 +44,23 @@ def cts_x_axis(ct_ext_y: Ciphertext, uX: RingElement, sk, par: GLParams,
 
 
 def cts_w_axis(ct_cts_x, uW: RingElement, sk, par: GLParams, backend, rng):
-    """W-axis inverse DFT (Theorem 8, R^aux) -- DEFERRED to P4c (incl. phi(p)!=n)."""
-    raise NotImplementedError("cts.cts_w_axis is implemented in P4c")
+    """W-axis inverse DFT (Theorem 8, R^aux), phi(p)==n (P4c). phi(p)!=n
+    (toy-B pad / grouping) is P4c-2. Each V^j coeff -> M_j @ U_W^{-1T}."""
+    hmap = {"X": ("X", -1), "W": ("V", -1), "V": ("W", -1)}
+    sk_star = SecretKey(s=sk.s.conjugate().substitute(hmap), sparse=None)
+
+    ct_h = hermitian(ct_cts_x, ring=Ring.Raux)
+    ct_trw = switch_ideal(ct_h, sk_star, sk, par, backend, rng)
+
+    b, a = ct_trw.parts
+    ct_cts_trw = Ciphertext(
+        parts=(b.matmul_aux(uW), a.matmul_aux(uW)),
+        level=ct_trw.level,
+        key_type="s",
+    )
+
+    ct_back_h = hermitian(ct_cts_trw, ring=Ring.Raux)
+    return switch_ideal(ct_back_h, sk_star, sk, par, backend, rng)
 
 
 def coeff_to_slot(ct: Ciphertext, encs, sk, par: GLParams, backend, rng):

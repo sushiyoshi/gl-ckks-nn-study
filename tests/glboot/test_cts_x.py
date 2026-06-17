@@ -73,8 +73,4 @@ def test_cts_x_axis_left_multiplies_uX_inv(toy_a, backend):
     for j in range(toy_a.n):
         Mj_out = oracle.decode_xw(m_out[:, j, :], toy_a, DELTA ** 2)
         oracle.assert_close(Mj_out, oracle.uX_inv(toy_a) @ Ms[j], atol=1e-1, rtol=0)
-
-
-def test_cts_w_axis_deferred_to_p4c(toy_a, backend):
-    with pytest.raises(NotImplementedError):
-        cts.cts_w_axis(None, None, None, toy_a, backend, None)
+        # (cts_w_axis is implemented in P4c; see tests/glboot/test_cts_w.py)

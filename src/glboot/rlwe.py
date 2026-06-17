@@ -36,13 +36,23 @@ class Ciphertext:
     key_type: str                       # 's' | '(s,s2)'  (P2 subset)
 
 
-def keygen(par: GLParams, backend, rng) -> SecretKey:
-    """Sample ternary, Y-constant secret s (support only Y^0). sparse=None (P2)."""
-    coeffs = np.zeros((par.n, par.n, par.phi_p), dtype=complex)
+def keygen(par: GLParams, backend, rng, ring: Ring = Ring.Rp) -> SecretKey:
+    """Sample the ternary secret s in R = (X,W), embedded into `ring`:
+      Rp   -> support only Y^0 (coeffs[:, 0, :])
+      Raux -> support only V^0 (coeffs[:, :, 0])   [P4c]
+    The (X,W) values are the same secret; sparse=None (P2)."""
     real = rng.integers(-1, 2, size=(par.n, par.phi_p))
     imag = rng.integers(-1, 2, size=(par.n, par.phi_p))
-    coeffs[:, 0, :] = real + 1j * imag
-    return SecretKey(s=RingElement.from_coeffs(coeffs, Ring.Rp, backend), sparse=None)
+    sxw = real + 1j * imag
+    if ring is Ring.Rp:
+        coeffs = np.zeros((par.n, par.n, par.phi_p), dtype=complex)
+        coeffs[:, 0, :] = sxw
+    elif ring is Ring.Raux:
+        coeffs = np.zeros((par.n, par.phi_p, par.phi_p), dtype=complex)
+        coeffs[:, :, 0] = sxw
+    else:
+        raise ValueError(f"keygen: unsupported ring {ring}")
+    return SecretKey(s=RingElement.from_coeffs(coeffs, ring, backend), sparse=None)
 
 
 def encrypt(m: RingElement, sk: SecretKey, par: GLParams, backend, rng,
@@ -50,15 +60,20 @@ def encrypt(m: RingElement, sk: SecretKey, par: GLParams, backend, rng,
     """Fresh encryption: a uniform mod q, e bounded by err_bound, b = m - a*s + e.
     Returns key_type='s', level = par.num_levels."""
     q = int(backend.modulus)
-    shape = (par.n, par.n, par.phi_p)
+    if m.ring is Ring.Rp:
+        shape = (par.n, par.n, par.phi_p)
+    elif m.ring is Ring.Raux:
+        shape = (par.n, par.phi_p, par.phi_p)
+    else:
+        raise ValueError(f"encrypt: unsupported ring {m.ring}")
 
     a_real = rng.integers(-(q // 2), q // 2 + 1, size=shape)
     a_imag = rng.integers(-(q // 2), q // 2 + 1, size=shape)
     e_real = rng.integers(-err_bound, err_bound + 1, size=shape)
     e_imag = rng.integers(-err_bound, err_bound + 1, size=shape)
 
-    a = RingElement.from_coeffs(a_real + 1j * a_imag, Ring.Rp, backend)
-    e = RingElement.from_coeffs(e_real + 1j * e_imag, Ring.Rp, backend)
+    a = RingElement.from_coeffs(a_real + 1j * a_imag, m.ring, backend)
+    e = RingElement.from_coeffs(e_real + 1j * e_imag, m.ring, backend)
     b = m - (a * sk.s) + e
     return Ciphertext(parts=(b, a), level=par.num_levels, key_type="s")
 

@@ -55,11 +55,14 @@ def transpose(ct: Ciphertext) -> Ciphertext:
 
 
 def hermitian(ct: Ciphertext, ring: Ring = Ring.Rp) -> Ciphertext:
-    """R': conj then (X->Y^-1, Y->X^-1, W->W^-1) on both parts. Decrypts under
-    the secret with the same conj+substitution (s*)."""
-    if ring is not Ring.Rp:
-        raise ValueError("P3 hermitian is defined for Ring.Rp")
-    mapping = {"X": ("Y", -1), "Y": ("X", -1), "W": ("W", -1)}
+    """Conj plus inversion/swap on both parts. Decrypts under the secret with
+    the same conj+substitution (s*)."""
+    if ring is Ring.Rp:
+        mapping = {"X": ("Y", -1), "Y": ("X", -1), "W": ("W", -1)}
+    elif ring is Ring.Raux:
+        mapping = {"X": ("X", -1), "W": ("V", -1), "V": ("W", -1)}
+    else:
+        raise ValueError(f"hermitian: unsupported ring {ring}")
     return _map_parts(ct, lambda part: part.conjugate().substitute(mapping))
 
 
