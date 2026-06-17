@@ -148,9 +148,34 @@ def mod_raise(coeffs: np.ndarray, q: int, Q: int):
 def cts(M_mr: np.ndarray, par: GLParams) -> np.ndarray:
     """Reference CoeffToSlot target for one coefficient matrix M (shape (n, phi)):
     U_X^{-1} @ M @ U_W^{-1T}  (RN §5). Returns (n, phi)."""
-    UXi = np.linalg.inv(_vander(x_points(par), par.n))
-    UWi = np.linalg.inv(_vander(w_points(par), par.phi_p))
-    return UXi @ M_mr @ UWi.T
+    return uX_inv(par) @ M_mr @ uW_inv(par).T
+
+
+# ---- DFT matrices + R (X,W) encode/decode (bootstrap, RN §4/§5) ----------
+def uX_inv(par: GLParams) -> np.ndarray:
+    """U_X^{-1}, U_X = [zeta^{5^i j}] (n x n)."""
+    return np.linalg.inv(_vander(x_points(par), par.n))
+
+
+def uW_inv(par: GLParams) -> np.ndarray:
+    """U_W^{-1}, U_W = [eta^{gamma^i j}] (phi x phi)."""
+    return np.linalg.inv(_vander(w_points(par), par.phi_p))
+
+
+def decode_xw(coeffs: np.ndarray, par: GLParams, delta: float = 1.0) -> np.ndarray:
+    """R = Z[i][X,W] decode: c[a,d] (X,W) -> M[alpha,beta] = (1/delta) sum
+    c[a,d] zeta_alpha^a eta_beta^d.  Shape (n, phi)."""
+    UX = _vander(x_points(par), par.n)            # UX[alpha,a]
+    UW = _vander(w_points(par), par.phi_p)        # UW[beta,d]
+    return np.einsum("ad,xa,bd->xb", coeffs, UX, UW) / delta
+
+
+def encode_xw(M: np.ndarray, par: GLParams, delta: float) -> np.ndarray:
+    """Inverse of decode_xw: M[alpha,beta] (n,phi) -> Gaussian-int coeffs c[a,d]."""
+    UXi = uX_inv(par)
+    UWi = uW_inv(par)
+    c = delta * np.einsum("ab,xa,db->xd", M, UXi, UWi)
+    return np.round(c.real) + 1j * np.round(c.imag)
 
 
 # ---- comparison ----------------------------------------------------------

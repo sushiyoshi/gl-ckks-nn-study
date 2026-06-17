@@ -67,3 +67,20 @@ def encode(matrices: np.ndarray, par: GLParams, delta: float, backend,
     scaled = delta * coeffs
     gaussian_ints = np.round(scaled.real) + 1j * np.round(scaled.imag)
     return RingElement.from_coeffs(gaussian_ints, ring, backend)
+
+
+def encode_dft_matrix(kind: str, par: GLParams, delta: float, backend) -> RingElement:
+    """Encode a DFT/encoding matrix as an Rp plaintext for CtS/StC (RN §5, P4b/P4c).
+
+    kind='uX_inv': U_X^{-1} into the (X,Y) slots, constant over the W batch
+      (a(zeta_j, zeta_k) = (U_X^{-1})_{jk}); the result has W-support only at W^0.
+    (kind 'uW_inv','uX','uW' arrive with their phases.)
+    """
+    if kind != "uX_inv":
+        raise NotImplementedError(f"encoding.encode_dft_matrix({kind!r}) is deferred")
+
+    ux_inv = np.linalg.inv(_vander(_x_points(par), par.n))
+    matrices = np.empty((par.phi_p, par.n, par.n), dtype=complex)
+    for l in range(par.phi_p):
+        matrices[l] = ux_inv
+    return encode(matrices, par, delta, backend)

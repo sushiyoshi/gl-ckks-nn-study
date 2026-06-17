@@ -86,3 +86,15 @@ def decrypt(ct: Ciphertext, sk: SecretKey) -> RingElement:
             + ct.parts[3] * (sk.s * s_star)
         )
     raise ValueError(f"unsupported ciphertext key_type {ct.key_type!r}")
+
+
+def switch_ideal(ct: Ciphertext, sk_src: SecretKey, sk_dst: SecretKey,
+                 par: GLParams, backend, rng) -> Ciphertext:
+    """IDEAL key switch (P4 naive stand-in for gadget KS): decrypt under sk_src,
+    re-encrypt under sk_dst. Preserves the message, changes the decryption key
+    form (DEC-6 i: KS semantics). NOT homomorphic (uses the secret); the gadget /
+    digit KS (switch_small/switch_big, RLWE'/outer_product, no secret) lands in
+    P7 (DEC-6 ii). `ct.key_type` is treated as 's' here (2-part)."""
+    m = decrypt(ct, sk_src)
+    out = encrypt(m, sk_dst, par, backend, rng)
+    return Ciphertext(parts=out.parts, level=ct.level, key_type=out.key_type)
