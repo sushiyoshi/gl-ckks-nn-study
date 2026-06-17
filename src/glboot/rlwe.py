@@ -78,6 +78,50 @@ def encrypt(m: RingElement, sk: SecretKey, par: GLParams, backend, rng,
     return Ciphertext(parts=(b, a), level=par.num_levels, key_type="s")
 
 
+def encrypt_at(m: RingElement, sk: SecretKey, q0: int, par: GLParams, backend, rng,
+               *, err_bound: int = 1) -> Ciphertext:
+    """q0-LEVEL encryption for bootstrapping (P6a): sample a uniform mod q0 and
+    set b = m - a*s, all coefficients CENTERED mod q0 (in [-q0/2, q0/2)).
+    decrypt mod q0 recovers m; mod_raise then lifts q0->Q to reveal m + q0*I.
+    (The backend modulus Q is the 'large' modulus; q0 << Q is the input level.)
+    `err_bound` is retained for API symmetry with encrypt; P6a's exact q0 model
+    uses zero encryption error so the removed multiple I is integral."""
+    if m.ring is Ring.Rp:
+        shape = (par.n, par.n, par.phi_p)
+    elif m.ring is Ring.Raux:
+        shape = (par.n, par.phi_p, par.phi_p)
+    else:
+        raise ValueError(f"encrypt_at: unsupported ring {m.ring}")
+
+    def _center_q0(coeffs):
+        real = np.round(coeffs.real).astype(object)
+        imag = np.round(coeffs.imag).astype(object)
+        out_real = np.empty(real.shape, dtype=object)
+        out_imag = np.empty(imag.shape, dtype=object)
+        half = (q0 + 1) // 2
+        for idx in np.ndindex(real.shape):
+            r = int(real[idx]) % q0
+            if r >= half:
+                r -= q0
+            im = int(imag[idx]) % q0
+            if im >= half:
+                im -= q0
+            out_real[idx] = r
+            out_imag[idx] = im
+        return out_real.astype(float) + 1j * out_imag.astype(float)
+
+    a_real = rng.integers(-(q0 // 2), q0 // 2 + 1, size=shape)
+    a_imag = rng.integers(-(q0 // 2), q0 // 2 + 1, size=shape)
+    _ = err_bound
+
+    a = RingElement.from_coeffs(a_real + 1j * a_imag, m.ring, backend)
+    b = m - (a * sk.s)
+
+    b_q0 = RingElement.from_coeffs(_center_q0(b.to_coeffs()), m.ring, backend)
+    a_q0 = RingElement.from_coeffs(_center_q0(a.to_coeffs()), m.ring, backend)
+    return Ciphertext(parts=(b_q0, a_q0), level=par.num_levels, key_type="s")
+
+
 def decrypt(ct: Ciphertext, sk: SecretKey) -> RingElement:
     """Apply the key form indicated by ct.key_type and return m+e (a RingElement)."""
     if ct.key_type == "s":
