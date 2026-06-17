@@ -65,6 +65,12 @@ class RingElement:
         self._check_compatible(other)
         return RingElement(self.ring, self.backend, self.backend.star(self.data, other.data))
 
+    def matmul_aux(self, other: "RingElement") -> "RingElement":
+        """R^aux Tr_U matmul (Raux only); delegates to backend.matmul_aux.
+        decode_aux(a .aux b)[l] = A^(l) @ B^(l)H (Theorem 4, DEC-3; RN §4)."""
+        self._check_compatible(other)
+        return RingElement(self.ring, self.backend, self.backend.matmul_aux(self.data, other.data))
+
     def _check_compatible(self, other: "RingElement") -> None:
         if not isinstance(other, RingElement):
             raise TypeError(f"expected RingElement, got {type(other).__name__}")

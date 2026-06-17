@@ -54,6 +54,18 @@ def decode(coeffs: np.ndarray, par: GLParams, delta: float = 1.0) -> np.ndarray:
     return M / delta
 
 
+def decode_aux(coeffs: np.ndarray, par: GLParams, delta: float = 1.0) -> np.ndarray:
+    """R^aux decode (Theorem 4): coeffs[x,w,v] (X,W,V degrees) -> M[l,j,k].
+
+    X is the BATCH axis (zeta_l), W,V are the matrix axes (eta_j, eta_k):
+    M[l,j,k] = (1/delta) sum_{x,w,v} c[x,w,v] zeta_l^x eta_j^w eta_k^v.
+    """
+    UX = _vander(x_points(par), par.n)            # (n, n)   UX[l,x]
+    UW = _vander(w_points(par), par.phi_p)        # (phi,phi)
+    M = np.einsum("xwv,lx,jw,kv->ljk", coeffs, UX, UW, UW)
+    return M / delta
+
+
 def encode(matrices: np.ndarray, par: GLParams, delta: float) -> np.ndarray:
     """round(delta * tau^{-1}(M)) -> Gaussian-integer coeffs c[a,b,d].
 

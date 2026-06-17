@@ -57,6 +57,15 @@ class CoeffBackend(Protocol):
         NTT backend (P8) uses Cor.2/3 C~=A~ B~^H instead -- same semantics."""
         ...
 
+    def matmul_aux(self, x: Any, y: Any) -> Any:
+        """R^aux Tr_U matmul kernel (Raux only):
+        x .aux y = Tr_U( x(X,W,U) * y_bar(X^-1, V^-1, U^-1) ), Tr_U(g)=p*g_0-sum_u g_u.
+        X is the batch axis, W,V the matrix axes:
+        decode_aux(x .aux y)[l] = A^(l) @ B^(l)H (Theorem 4, DEC-3; RN §4).
+        Naive evaluates the 4-variable (X,W,V,U) trace directly; the Th.5 rank-1
+        O(phi^3) form and Cor.3 NTT form C~=A~ B~^H are P8 optimizations."""
+        ...
+
     def centered_rep(self, x: Any) -> Any:
         """Centered representative (for ModRaise / ct split)."""
         ...
@@ -79,6 +88,7 @@ class _NotImplementedBackend:
     def automorphism(self, *a):  self._ni("automorphism")
     def conjugate(self, *a):     self._ni("conjugate")
     def star(self, *a):          self._ni("star")
+    def matmul_aux(self, *a):    self._ni("matmul_aux")
     def centered_rep(self, *a):  self._ni("centered_rep")
 
 
@@ -207,6 +217,61 @@ class NaiveZiBackend(_NotImplementedBackend):
                                 coef = self._zi_scale(coef, self.n)
                                 for wd, wc in self._pow_terms("W", wu + wv):
                                     self._add_coeff(out, (xu, yv, wd), self._zi_mul(coef, wc))
+        return self.centered_rep(out)
+
+    def matmul_aux(self, x: Any, y: Any) -> np.ndarray:
+        """Raux-only Tr_U matmul kernel; see CoeffBackend.matmul_aux. Implemented
+        in P4a (docs/tasks/codex_prompt_P4a.md). Reference: gen_vectors_p4a.py."""
+        x = np.asarray(x, dtype=object)
+        y = np.asarray(y, dtype=object)
+        expected = (self.n, self.phi, self.phi, 2)
+        if x.shape != expected or y.shape != expected:
+            raise ValueError(f"matmul_aux is Raux-only and expects {expected}, got {x.shape} and {y.shape}")
+
+        # bbar(X,V,U) = conj(y) with X->X^-1, W->V^-1, V->U^-1.
+        bbar = self._zero((self.n, self.phi, self.phi))
+        for bx in range(self.n):
+            for bw in range(self.phi):
+                for bv in range(self.phi):
+                    c = self._coeff(y, (bx, bw, bv))
+                    if c == (0, 0):
+                        continue
+                    c = (c[0], -c[1])
+                    qx, rx = divmod(-bx, self.n)
+                    f = self._zi_mul(c, self._zi_i_pow(qx))
+                    for vd, vc in self._pow_terms("V", -bw):
+                        for ud, uc in self._pow_terms("V", -bv):
+                            self._add_coeff(bbar, (rx, vd, ud), self._zi_mul(self._zi_mul(f, vc), uc))
+
+        g = self._zero((self.n, self.phi, self.phi, self.phi))
+        for ax in range(self.n):
+            for aw in range(self.phi):
+                for au in range(self.phi):       # a's V axis is read as U.
+                    ca = self._coeff(x, (ax, aw, au))
+                    if ca == (0, 0):
+                        continue
+                    for bx in range(self.n):
+                        for bv in range(self.phi):
+                            for bu in range(self.phi):
+                                cb = self._coeff(bbar, (bx, bv, bu))
+                                if cb == (0, 0):
+                                    continue
+                                qx, rx = divmod(ax + bx, self.n)
+                                coef = self._zi_mul(ca, cb)
+                                coef = self._zi_mul(coef, self._zi_i_pow(qx))
+                                for ud, uc in self._pow_terms("V", au + bu):
+                                    self._add_coeff(g, (rx, aw, bv, ud), self._zi_mul(coef, uc))
+
+        out = self._zero((self.n, self.phi, self.phi))
+        for rx in range(self.n):
+            for w in range(self.phi):
+                for v in range(self.phi):
+                    total = (0, 0)
+                    for u in range(self.phi):
+                        total = self._zi_add(total, self._coeff(g, (rx, w, v, u)))
+                    coef = self._zi_scale(self._coeff(g, (rx, w, v, 0)), self.p)
+                    coef = self._zi_add(coef, self._zi_scale(total, -1))
+                    self._add_coeff(out, (rx, w, v), coef)
         return self.centered_rep(out)
 
     def centered_rep(self, x: Any) -> np.ndarray:
