@@ -83,11 +83,27 @@ def encode_dft_matrix(kind: str, par: GLParams, delta: float, backend) -> RingEl
             matrices[l] = ux_inv
         return encode(matrices, par, delta, backend)
 
+    if kind == "uX":
+        ux = _vander(_x_points(par), par.n)
+        matrices = np.empty((par.phi_p, par.n, par.n), dtype=complex)
+        for l in range(par.phi_p):
+            matrices[l] = ux
+        return encode(matrices, par, delta, backend)
+
     if kind == "uW_inv":
         # U_W^{-1} into (W,V) slots, constant over the X batch (X^0 support):
         # plain inverse 2D DFT + round (parallel to uX_inv; no per-coeff fudging).
         uw_inv = np.linalg.inv(_vander(_w_points(par), par.phi_p))
         c2 = np.einsum("jk,wj,vk->wv", uw_inv, uw_inv, uw_inv)
+        coeffs = np.zeros((par.n, par.phi_p, par.phi_p), dtype=complex)
+        coeffs[0, :, :] = np.round((delta * c2).real) + 1j * np.round((delta * c2).imag)
+        return RingElement.from_coeffs(coeffs, Ring.Raux, backend)
+
+    if kind == "uW":
+        # U_W into (W,V) slots, constant over the X batch (X^0 support).
+        uw = _vander(_w_points(par), par.phi_p)
+        uw_inv = np.linalg.inv(_vander(_w_points(par), par.phi_p))
+        c2 = np.einsum("jk,wj,vk->wv", uw, uw_inv, uw_inv)
         coeffs = np.zeros((par.n, par.phi_p, par.phi_p), dtype=complex)
         coeffs[0, :, :] = np.round((delta * c2).real) + 1j * np.round((delta * c2).imag)
         return RingElement.from_coeffs(coeffs, Ring.Raux, backend)
