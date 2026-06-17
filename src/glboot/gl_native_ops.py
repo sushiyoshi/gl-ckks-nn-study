@@ -12,7 +12,7 @@ Key-form correspondence (RN §10 cheat sheet -- single source of truth):
   rotate W by d : W -> W^{gamma^d}   (batch)      key: s with same map
   transpose     : (X,Y) -> (Y,X)                  key: s(Y,W)
   hermitian (R'): (i,X,Y,W) -> (-i,Y^-1,X^-1,W^-1) key: conj-then-same map on s
-  conjugate     : i -> -i                         key: conj(s)
+  conjugate     : involution * (i->-i, X/Y/W->inv) key: same involution on s (DEC-9)
   matmul_ct_pt  : (b (*) mu, a (*) mu)            key: s (unchanged; Tr_Z R-linear)
 
 matmul_ct_ct (Theorem 9, 4-component, key (s,s*,s.s*)) and the KS primitives are
@@ -67,14 +67,14 @@ def hermitian(ct: Ciphertext, ring: Ring = Ring.Rp) -> Ciphertext:
 
 
 def conjugate(ct: Ciphertext) -> Ciphertext:
-    """DEFERRED to P5. Bare coefficient conjugation (i->-i) is NOT a ring
-    automorphism of Z[i][X]/<X^n-i>: phi(X^n - i) = X^n + i != 0, so
-    phi(a*s) != phi(a)*phi(s) and no fixed key decrypts conjugate(ct) (DEC-5).
-    The homomorphic conjugation EvalMod needs pairs i->-i with an inversion
-    (e.g. f_bar(X^-1,Y^-1,W^-1)), which IS well-defined; it is specified and
-    verified in P5 against EvalMod's requirement. RingElement.conjugate stays a
-    building block (used inside hermitian, where the inversion compensates)."""
-    raise NotImplementedError("conjugate is deferred to P5 (bare i->-i is not a ring automorphism; DEC-5)")
+    """Homomorphic complex conjugation (DEC-9, P5b) = the involution *:
+    conj-coeffs THEN (X->X^-1, Y->Y^-1, W->W^-1) on both parts. Pairing i->-i
+    with the inversion makes it a well-defined automorphism (phi(X^n-i)=X^-n+i=0,
+    unlike bare i->-i which is NOT, DEC-5). decode(decrypt under s* = same
+    involution on s) = conj(M) slot-wise -- what EvalMod needs to extract the
+    real/imag part of the scaled-sine path (RN §5.3). key_type stays 's'."""
+    mapping = {"X": ("X", -1), "Y": ("Y", -1), "W": ("W", -1)}
+    return _map_parts(ct, lambda part: part.conjugate().substitute(mapping))
 
 
 def matmul_ct_pt(ct: Ciphertext, pt: RingElement, par: GLParams) -> Ciphertext:

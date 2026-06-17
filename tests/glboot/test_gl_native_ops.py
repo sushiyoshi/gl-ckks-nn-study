@@ -104,15 +104,7 @@ def test_hermitian(toy_a, backend):
     oracle.assert_close(out, np.conj(M.transpose(0, 2, 1)), atol=1e-2, rtol=0)
 
 
-def test_conjugate_deferred_to_p5(toy_a, backend):
-    """Bare conjugation (i->-i) is NOT a ring automorphism of Z[i][X]/<X^n-i>
-    (phi(X^n-i)=X^n+i!=0), so no fixed key decrypts conjugate(ct) (DEC-5). The
-    homomorphic conjugation EvalMod needs (i->-i paired with inversion) is
-    defined and verified in P5."""
-    rng = np.random.default_rng(35)
-    sk, ct = _enc(toy_a, backend, rng, _mats(toy_a, rng))
-    with pytest.raises(NotImplementedError):
-        gl.conjugate(ct)
+# conjugate (DEC-9, the involution *) is implemented in P5b; see test_conjugate.py.
 
 
 @pytest.mark.parametrize("axis,shift_axis", [("X", 1), ("Y", 2), ("W", 0)])
